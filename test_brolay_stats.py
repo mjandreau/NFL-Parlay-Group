@@ -1,6 +1,6 @@
 from datetime import date
 import pytest
-from brolay_stats import (Leg, Week, to_decimal, implied_prob, decimal_to_american,
+from brolay_stats import (Leg, Week, Season, NFL_TEAMS, split_pick, to_decimal, implied_prob, decimal_to_american,
                           fmt_american, current_streak, longest_streak, HIT, MISS, PUSH)
 
 
@@ -47,6 +47,48 @@ def test_mvp_and_blown_layup():
                                     leg("C", -150, MISS), leg("D", 120, MISS)], 40)
     assert w.mvp.person == "B"   # longest odds that hit
     assert w.blown_layup.person == "C"  # safest pick that missed
+
+
+def test_split_pick():
+    assert split_pick("Denver Broncos -2.5") == ("Denver Broncos", -2.5)
+    assert split_pick("San Francisco 49ers +6") == ("San Francisco 49ers", 6.0)
+    assert split_pick("Buffalo Bills ML") == ("Buffalo Bills", None)
+    assert split_pick("Chiefs PK") == ("Chiefs", 0.0)
+    assert split_pick("Detroit Lions") == ("Detroit Lions", None)
+    assert len(NFL_TEAMS) == 32
+
+
+def tleg(person, pick, result, opponent="vs Somebody"):
+    return Leg(person, pick, "spread", -110, result, opponent)
+
+
+def test_team_table_dispersion_and_habits():
+    w1 = Week(1, date(2026, 9, 13), [tleg("A", "Washington Commanders -3", HIT),
+                                     tleg("B", "Chicago Bears +2.5", MISS, "at X")], 40)
+    w2 = Week(2, date(2026, 9, 20), [tleg("A", "Washington Commanders +1", MISS, "at X"),
+                                     tleg("B", "Chicago Bears -1", HIT)], 40)
+    w3 = Week(3, date(2026, 9, 27), [tleg("A", "Washington Commanders -7", HIT),
+                                     tleg("B", "Detroit Lions -4", PUSH)], 40)
+    s = Season(2026, 10, ["A", "B"], [w1, w2, w3])
+    table = s.team_table()
+    assert [(r["team"], r["legs"], r["hits"], r["misses"]) for r in table] == [
+        ("Washington Commanders", 3, 2, 1), ("Chicago Bears", 2, 1, 1), ("Detroit Lions", 1, 0, 0)]
+    assert table[0]["by_person"] == {"A": 3}
+    d = s.dispersion(top_n=2)
+    assert d["teams_backed"] == 3 and len(d["never_backed"]) == 29
+    assert d["top_share"] == pytest.approx(5 / 6)
+    a = s.habits("A")
+    assert a["teams"] == 1 and a["repeats"] == 2
+    assert a["go_to"] == [dict(team="Washington Commanders", legs=3, hits=2, misses=1)]
+    assert a["fav_share"] == pytest.approx(2 / 3) and a["home_share"] == pytest.approx(2 / 3)
+    assert [g["team"] for g in s.habits("B")["go_to"]] == ["Chicago Bears"]
+    # no repeats -> no go-to team; ties -> all of them, most recent first
+    w4 = Week(4, date(2026, 10, 4), [tleg("C", "Bills -3", HIT), tleg("C", "Jets +3", MISS)], 40)
+    w5 = Week(5, date(2026, 10, 11), [tleg("C", "Jets -1", HIT), tleg("C", "Bills +2", MISS)], 40)
+    assert Season(2026, 10, ["C"], [w4]).habits("C")["go_to"] == []
+    assert [g["team"] for g in Season(2026, 10, ["C"], [w4, w5]).habits("C")["go_to"]] == ["Bills", "Jets"]
+    divs = {r["division"]: r["legs"] for r in s.division_table()}
+    assert divs["NFC East"] == 3 and divs["NFC North"] == 3 and divs["AFC West"] == 0
 
 
 def test_streaks():

@@ -5,6 +5,8 @@ Pure functions over the JSON data. No PDF code here so it can be tested alone.
 from __future__ import annotations
 
 import json
+import re
+from collections import Counter
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
@@ -32,6 +34,36 @@ def fmt_american(odds: int) -> str:
     return f"+{odds}" if odds > 0 else str(odds)
 
 
+# -------------------------------------------------------------------- teams
+NFL_DIVISIONS = {
+    "AFC East": ["Buffalo Bills", "Miami Dolphins", "New England Patriots", "New York Jets"],
+    "AFC North": ["Baltimore Ravens", "Cincinnati Bengals", "Cleveland Browns", "Pittsburgh Steelers"],
+    "AFC South": ["Houston Texans", "Indianapolis Colts", "Jacksonville Jaguars", "Tennessee Titans"],
+    "AFC West": ["Denver Broncos", "Kansas City Chiefs", "Las Vegas Raiders", "Los Angeles Chargers"],
+    "NFC East": ["Dallas Cowboys", "New York Giants", "Philadelphia Eagles", "Washington Commanders"],
+    "NFC North": ["Chicago Bears", "Detroit Lions", "Green Bay Packers", "Minnesota Vikings"],
+    "NFC South": ["Atlanta Falcons", "Carolina Panthers", "New Orleans Saints", "Tampa Bay Buccaneers"],
+    "NFC West": ["Arizona Cardinals", "Los Angeles Rams", "San Francisco 49ers", "Seattle Seahawks"],
+}
+NFL_TEAMS = sorted(t for teams in NFL_DIVISIONS.values() for t in teams)
+DIVISION_OF = {t: d for d, teams in NFL_DIVISIONS.items() for t in teams}
+_LINE = re.compile(r"^(?:[+-]?\d+(?:\.\d+)?|ML|PK|PICK)$", re.IGNORECASE)
+
+
+def split_pick(pick: str) -> tuple[str, float | None]:
+    """"Denver Broncos -2.5" -> ("Denver Broncos", -2.5); "Bills ML" -> ("Bills", None)."""
+    head, _, last = pick.strip().rpartition(" ")
+    if not head or not _LINE.match(last):
+        return pick.strip(), None
+    up = last.upper()
+    return head, (0.0 if up in ("PK", "PICK") else None if up == "ML" else float(last))
+
+
+def short_team(team: str) -> str:
+    """Nickname only: "San Francisco 49ers" -> "49ers"."""
+    return team.split()[-1]
+
+
 # ------------------------------------------------------------------- models
 @dataclass
 class Leg:
@@ -54,6 +86,24 @@ class Leg:
     @property
     def settled(self) -> bool:
         return self.result in (HIT, MISS)
+
+    @property
+    def team(self) -> str:
+        """The team backed: the pick with any trailing line ("-3.5", "+6", "ML") dropped."""
+        return split_pick(self.pick)[0]
+
+    @property
+    def line(self) -> float | None:
+        """Spread on the pick, or None for a moneyline / unparsed pick."""
+        return split_pick(self.pick)[1]
+
+    @property
+    def home(self) -> bool | None:
+        if self.opponent.startswith("vs "):
+            return True
+        if self.opponent.startswith("at "):
+            return False
+        return None
 
 
 @dataclass
@@ -191,6 +241,64 @@ class Season:
                     avg_odds=avg_odds, mvps=mvps, blown_layups=blown_layups, sole_anchors=anchors,
                     current_streak=current_streak(settled),
                     longest_hit_streak=longest_streak(settled, HIT))
+
+    # ---- who we bet on
+    @property
+    def all_legs(self) -> list[Leg]:
+        return [l for w in self.weeks for l in w.legs]
+
+    def team_table(self) -> list[dict]:
+        """One row per team backed: legs, record, and who backed it. Most-backed first."""
+        rows: dict[str, dict] = {}
+        for l in self.all_legs:
+            r = rows.setdefault(l.team, dict(team=l.team, legs=0, hits=0, misses=0, pushes=0,
+                                             by_person=Counter()))
+            r["legs"] += 1
+            r["hits"] += l.result == HIT
+            r["misses"] += l.result == MISS
+            r["pushes"] += l.result == PUSH
+            r["by_person"][l.person] += 1
+        return sorted(rows.values(), key=lambda r: (-r["legs"], -r["hits"], r["team"]))
+
+    def dispersion(self, top_n: int = 5) -> dict:
+        """How spread out the picks are across the league."""
+        table = self.team_table()
+        n = len(self.all_legs)
+        backed = {r["team"] for r in table}
+        top = sum(r["legs"] for r in table[:top_n])
+        return dict(legs=n, teams_backed=len(backed), league=len(NFL_TEAMS),
+                    never_backed=[t for t in NFL_TEAMS if t not in backed],
+                    top_n=top_n, top_share=top / n if n else None,
+                    even_top_share=min(top_n / len(NFL_TEAMS), 1.0),
+                    most_backed=table[0] if table else None)
+
+    def habits(self, person: str) -> dict:
+        """A person's picking tendencies: variety, go-to team, favorites, home teams."""
+        legs = self.legs_for(person)
+        counts = Counter(l.team for l in legs)
+        # go-to teams: every team tied for most-backed, if any was backed twice. Most recent first.
+        go_to = []
+        top = max(counts.values(), default=0)
+        if top > 1:
+            for team in dict.fromkeys(l.team for l in reversed(legs) if counts[l.team] == top):
+                mine = [l for l in legs if l.team == team]
+                go_to.append(dict(team=team, legs=top, hits=sum(l.result == HIT for l in mine),
+                                  misses=sum(l.result == MISS for l in mine)))
+        lined = [l for l in legs if l.line is not None]
+        sided = [l for l in legs if l.home is not None]
+        return dict(person=person, legs=len(legs), teams=len(counts), repeats=len(legs) - len(counts),
+                    go_to=go_to,
+                    fav_share=sum(l.line < 0 for l in lined) / len(lined) if lined else None,
+                    home_share=sum(l.home for l in sided) / len(sided) if sided else None)
+
+    def division_table(self) -> list[dict]:
+        n = len(self.all_legs)
+        out = []
+        for div in NFL_DIVISIONS:
+            ls = [l for l in self.all_legs if DIVISION_OF.get(l.team) == div]
+            out.append(dict(division=div, legs=len(ls), share=len(ls) / n if n else None,
+                            hits=sum(l.result == HIT for l in ls), misses=sum(l.result == MISS for l in ls)))
+        return sorted(out, key=lambda r: (-r["legs"], r["division"]))
 
     def leaderboard(self) -> list[dict]:
         rows = [self.person_stats(p) for p in self.members]
