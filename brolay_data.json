@@ -144,8 +144,8 @@
           "opponent": "vs Denver Broncos",
           "type": "spread",
           "odds": -110,
-          "result": null,
-          "score": null
+          "result": "hit",
+          "score": "49ers 24, Broncos 14"
         },
         {
           "person": "Nick",
@@ -175,6 +175,436 @@
           "score": "Jaguars 22, Bengals 17"
         }
       ]
+    },
+    {
+      "week": 5,
+      "date": "2026-10-11",
+      "legs": [
+        {
+          "person": "Matt",
+          "pick": "Washington Commanders -3.5",
+          "opponent": "vs New York Giants",
+          "type": "spread",
+          "odds": -110,
+          "result": "miss",
+          "score": "Commanders 27, Giants 27 (OT)"
+        },
+        {
+          "person": "Dan",
+          "pick": "Los Angeles Chargers +3",
+          "opponent": "vs Denver Broncos",
+          "type": "spread",
+          "odds": -110,
+          "result": "miss",
+          "score": "Broncos 23, Chargers 17"
+        },
+        {
+          "person": "Dad",
+          "pick": "New York Jets -2.5",
+          "opponent": "vs Cleveland Browns",
+          "type": "spread",
+          "odds": -110,
+          "result": "hit",
+          "score": "Jets 17, Browns 12"
+        },
+        {
+          "person": "Nick",
+          "pick": "Tennessee Titans +6.5",
+          "opponent": "vs Houston Texans",
+          "type": "spread",
+          "odds": -110,
+          "result": "miss",
+          "score": "Texans 26, Titans 3"
+        }
+      ],
+      "note": "Lines are DraftKings closing spreads via ESPN; odds assumed -110."
+    },
+    {
+      "week": 6,
+      "date": "2026-10-18",
+      "legs": [
+        {
+          "person": "Matt",
+          "pick": "New York Giants +1.5",
+          "opponent": "vs New Orleans Saints",
+          "type": "spread",
+          "odds": -110,
+          "result": "miss",
+          "score": "Saints 34, Giants 27"
+        },
+        {
+          "person": "Dan",
+          "pick": "Dallas Cowboys -1.5",
+          "opponent": "at Green Bay Packers",
+          "type": "spread",
+          "odds": -110,
+          "result": "miss",
+          "score": "Packers 23, Cowboys 13"
+        },
+        {
+          "person": "Dad",
+          "pick": "Philadelphia Eagles +3",
+          "opponent": "vs Carolina Panthers",
+          "type": "spread",
+          "odds": -110,
+          "result": "miss",
+          "score": "Panthers 25, Eagles 14"
+        },
+        {
+          "person": "Nick",
+          "pick": "San Francisco 49ers -7.5",
+          "opponent": "vs Washington Commanders",
+          "type": "spread",
+          "odds": -110,
+          "result": "miss",
+          "score": "49ers 23, Commanders 17"
+        }
+      ],
+      "note": "Lines are DraftKings closing spreads via ESPN; odds assumed -110."
+    },
+    {
+      "week": 8,
+      "date": "2026-11-01",
+      "legs": [
+        {
+          "person": "Matt",
+          "pick": "Los Angeles Rams -6.5",
+          "opponent": "vs Los Angeles Chargers",
+          "type": "spread",
+          "odds": -110,
+          "result": "hit",
+          "score": "Rams 24, Chargers 9"
+        },
+        {
+          "person": "Dan",
+          "pick": "Denver Broncos -1.5",
+          "opponent": "vs Kansas City Chiefs",
+          "type": "spread",
+          "odds": -110,
+          "result": "hit",
+          "score": "Broncos 28, Chiefs 24"
+        },
+        {
+          "person": "Dad",
+          "pick": "New York Jets -1.5",
+          "opponent": "vs Las Vegas Raiders",
+          "type": "spread",
+          "odds": -110,
+          "result": "miss",
+          "score": "Raiders 38, Jets 33"
+        },
+        {
+          "person": "Nick",
+          "pick": "Philadelphia Eagles +5.5",
+          "opponent": "at Washington Commanders",
+          "type": "spread",
+          "odds": -110,
+          "result": "miss",
+          "score": "Commanders 27, Eagles 10"
+        }
+      ],
+      "note": "No parlay in Week 7 (Oct 25). Lines are DraftKings closing spreads via ESPN; odds assumed -110."
+    },
+    {
+      "week": 9,
+      "date": "2026-11-08",
+      "legs": [
+        {
+          "person": "Matt",
+          "pick": "Washington Commanders +4.5",
+          "opponent": "vs Los Angeles Rams",
+          "type": "spread",
+          "odds": -110,
+          "result": "miss",
+          "score": "Rams 20, Commanders 13"
+        },
+        {
+          "person": "Dan",
+          "pick": "Tampa Bay Buccaneers +6.5",
+          "opponent": "at Chicago Bears",
+          "type": "spread",
+          "odds": -110,
+          "result": "hit",
+          "score": "Bears 27, Buccaneers 24"
+        },
+        {
+          "person": "Dad",
+          "pick": "Denver Broncos -3",
+          "opponent": "at Carolina Panthers",
+          "type": "spread",
+          "odds": -110,
+          "result": "hit",
+          "score": "Broncos 26, Panthers 21"
+        },
+        {
+          "person": "Nick",
+          "pick": "Detroit Lions -6.5",
+          "opponent": "at Miami Dolphins",
+          "type": "spread",
+          "odds": -110,
+          "result": "hit",
+          "score": "Lions 19, Dolphins 9"
+        }
+      ],
+      "note": "Lines are DraftKings closing spreads via ESPN; odds assumed -110."
+    },
+    {
+      "week": 10,
+      "date": "2026-11-15",
+      "legs": [
+        {
+          "person": "Matt",
+          "pick": "Kansas City Chiefs -3",
+          "opponent": "at Atlanta Falcons",
+          "type": "spread",
+          "odds": -110,
+          "result": "hit",
+          "score": "Chiefs 35, Falcons 13"
+        },
+        {
+          "person": "Dan",
+          "pick": "Pittsburgh Steelers +4.5",
+          "opponent": "at Cincinnati Bengals",
+          "type": "spread",
+          "odds": -110,
+          "result": "miss",
+          "score": "Bengals 38, Steelers 18"
+        },
+        {
+          "person": "Dad",
+          "pick": "Green Bay Packers -2.5",
+          "opponent": "vs Minnesota Vikings",
+          "type": "spread",
+          "odds": -110,
+          "result": "miss",
+          "score": "Vikings 30, Packers 10"
+        },
+        {
+          "person": "Nick",
+          "pick": "Seattle Seahawks -6.5",
+          "opponent": "at Las Vegas Raiders",
+          "type": "spread",
+          "odds": -110,
+          "result": "hit",
+          "score": "Seahawks 21, Raiders 13"
+        }
+      ],
+      "note": "Lines are DraftKings closing spreads via ESPN; odds assumed -110."
+    },
+    {
+      "week": 11,
+      "date": "2026-11-22",
+      "legs": [
+        {
+          "person": "Matt",
+          "pick": "Los Angeles Chargers -3",
+          "opponent": "vs New York Jets",
+          "type": "spread",
+          "odds": -110,
+          "result": "miss",
+          "score": "Jets 27, Chargers 24"
+        },
+        {
+          "person": "Dan",
+          "pick": "San Francisco 49ers -3.5",
+          "opponent": "vs Minnesota Vikings",
+          "type": "spread",
+          "odds": -110,
+          "result": "hit",
+          "score": "49ers 35, Vikings 10"
+        },
+        {
+          "person": "Dad",
+          "pick": "New York Giants +6",
+          "opponent": "vs Jacksonville Jaguars",
+          "type": "spread",
+          "odds": -110,
+          "result": "hit",
+          "score": "Giants 23, Jaguars 18"
+        },
+        {
+          "person": "Nick",
+          "pick": "Tampa Bay Buccaneers +4.5",
+          "opponent": "at Detroit Lions",
+          "type": "spread",
+          "odds": -110,
+          "result": "miss",
+          "score": "Lions 31, Buccaneers 21"
+        }
+      ],
+      "note": "Lines are DraftKings closing spreads via ESPN; odds assumed -110."
+    },
+    {
+      "week": 12,
+      "date": "2026-11-29",
+      "legs": [
+        {
+          "person": "Matt",
+          "pick": "Washington Commanders -6.5",
+          "opponent": "at Arizona Cardinals",
+          "type": "spread",
+          "odds": -110,
+          "result": "hit",
+          "score": "Commanders 27, Cardinals 17"
+        },
+        {
+          "person": "Dan",
+          "pick": "Cincinnati Bengals -8.5",
+          "opponent": "vs New Orleans Saints",
+          "type": "spread",
+          "odds": -110,
+          "result": "hit",
+          "score": "Bengals 19, Saints 9"
+        },
+        {
+          "person": "Dad",
+          "pick": "Indianapolis Colts +5.5",
+          "opponent": "vs New York Giants",
+          "type": "spread",
+          "odds": -110,
+          "result": "hit",
+          "score": "Giants 34, Colts 30"
+        },
+        {
+          "person": "Nick",
+          "pick": "Houston Texans -6.5",
+          "opponent": "vs Baltimore Ravens",
+          "type": "spread",
+          "odds": -110,
+          "result": "miss",
+          "score": "Texans 26, Ravens 23 (OT)"
+        }
+      ],
+      "note": "Lines are DraftKings closing spreads via ESPN, except Dad's Colts +5.5 (the number we took); odds assumed -110."
+    },
+    {
+      "week": 13,
+      "date": "2026-12-06",
+      "legs": [
+        {
+          "person": "Matt",
+          "pick": "Washington Commanders -3.5",
+          "opponent": "at Tennessee Titans",
+          "type": "spread",
+          "odds": -110,
+          "result": "miss",
+          "score": "Titans 27, Commanders 20"
+        },
+        {
+          "person": "Dan",
+          "pick": "Chicago Bears -3",
+          "opponent": "vs Jacksonville Jaguars",
+          "type": "spread",
+          "odds": -110,
+          "result": "hit",
+          "score": "Bears 27, Jaguars 9"
+        },
+        {
+          "person": "Dad",
+          "pick": "Detroit Lions -6.5",
+          "opponent": "at Atlanta Falcons",
+          "type": "spread",
+          "odds": -110,
+          "result": "hit",
+          "score": "Lions 20, Falcons 12"
+        },
+        {
+          "person": "Nick",
+          "pick": "Cincinnati Bengals -7",
+          "opponent": "at Cleveland Browns",
+          "type": "spread",
+          "odds": -110,
+          "result": "miss",
+          "score": "Browns 27, Bengals 10"
+        }
+      ],
+      "note": "Lines are DraftKings closing spreads via ESPN; odds assumed -110."
+    },
+    {
+      "week": 14,
+      "date": "2026-12-13",
+      "legs": [
+        {
+          "person": "Matt",
+          "pick": "Cleveland Browns -3",
+          "opponent": "vs Atlanta Falcons",
+          "type": "spread",
+          "odds": -110,
+          "result": "hit",
+          "score": "Browns 27, Falcons 13"
+        },
+        {
+          "person": "Dan",
+          "pick": "Cincinnati Bengals +1.5",
+          "opponent": "vs Kansas City Chiefs",
+          "type": "spread",
+          "odds": -110,
+          "result": "hit",
+          "score": "Bengals 30, Chiefs 20"
+        },
+        {
+          "person": "Dad",
+          "pick": "Washington Commanders +3",
+          "opponent": "vs Houston Texans",
+          "type": "spread",
+          "odds": -110,
+          "result": "hit",
+          "score": "Commanders 22, Texans 19 (OT)"
+        },
+        {
+          "person": "Nick",
+          "pick": "New York Giants +9.5",
+          "opponent": "at Seattle Seahawks",
+          "type": "spread",
+          "odds": -110,
+          "result": "miss",
+          "score": "Seahawks 38, Giants 10"
+        }
+      ],
+      "note": "Lines are DraftKings closing spreads via ESPN; odds assumed -110."
+    },
+    {
+      "week": 15,
+      "date": "2026-12-20",
+      "legs": [
+        {
+          "person": "Matt",
+          "pick": "Houston Texans -3.5",
+          "opponent": "vs Jacksonville Jaguars",
+          "type": "spread",
+          "odds": -110,
+          "result": "miss",
+          "score": "Jaguars 16, Texans 10"
+        },
+        {
+          "person": "Dan",
+          "pick": "Atlanta Falcons +5.5",
+          "opponent": "at Washington Commanders",
+          "type": "spread",
+          "odds": -110,
+          "result": "hit",
+          "score": "Falcons 22, Commanders 21"
+        },
+        {
+          "person": "Dad",
+          "pick": "New York Giants -2.5",
+          "opponent": "vs Cleveland Browns",
+          "type": "spread",
+          "odds": -110,
+          "result": "hit",
+          "score": "Giants 21, Browns 13"
+        },
+        {
+          "person": "Nick",
+          "pick": "Los Angeles Rams -3.5",
+          "opponent": "vs Dallas Cowboys",
+          "type": "spread",
+          "odds": -110,
+          "result": "hit",
+          "score": "Rams 30, Cowboys 23"
+        }
+      ],
+      "note": "Lines are DraftKings closing spreads via ESPN; odds assumed -110."
     }
   ]
 }
