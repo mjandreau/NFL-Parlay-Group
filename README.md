@@ -22,8 +22,10 @@ pip install reportlab matplotlib pytest
    `"score": null` on every leg.
 2. After the games: set each leg's result to `"hit"`, `"miss"` or `"push"` and fill in
    the score.
-3. Run `python build_report.py`. The PDF is rewritten in place.
-4. Commit the PDF and push to `main`. The site updates a minute or two later.
+3. Run `python fetch_league.py` to pull every finished game and its closing line into
+   `nfl_games.json` (league pages; needs internet, takes a minute or two).
+4. Run `python build_report.py`. The PDF is rewritten in place.
+5. Commit the PDF and push to `main`. The site updates a minute or two later.
 
 Or just paste the picks and results to Claude in this folder and it does steps 1-3.
 
@@ -32,6 +34,12 @@ Or just paste the picks and results to Claude in this folder and it does steps 1
 - `brolay_data.json` - the season. One entry per week, four legs per week.
 - `brolay_stats.py` - odds math and stats (pure Python, tested).
 - `build_report.py` - builds `Brolay_<season>.pdf` from the JSON.
+- `fetch_league.py` - downloads every final regular-season game (scores, kickoff, venue) and the
+  DraftKings closing spread and total from ESPN's public APIs into `nfl_games.json`.
+- `nfl_games.json` - the whole league's results, for the landscape league pages. Optional:
+  without it the report skips those pages.
+- `league_stats.py` - against-the-spread math over `nfl_games.json` (pure Python, tested in
+  `test_league_stats.py`).
 - `Brolay_<season>.pdf` - the latest report, committed so it can be shared straight from the repo.
 - `nfl_logo.png` - logo shown at the top of the report. Not in the repo (gitignored);
   drop your own copy next to the script, or the title prints without it.
@@ -55,6 +63,7 @@ Or just paste the picks and results to Claude in this folder and it does steps 1
           "person": "Matt",
           "pick": "Green Bay Packers -3.5",
           "opponent": "at New York Jets",
+          "kickoff": "2026-09-20T13:00",
           "type": "spread",
           "odds": -110,
           "result": "miss",
@@ -75,6 +84,10 @@ Per leg:
 - `result` - `"hit"`, `"miss"`, `"push"`, or `null` while the game is open.
 - `opponent` - optional. `"at New York Jets"` or `"vs Seattle Seahawks"`.
 - `score` - optional. Final score, or `null` until the game ends.
+- `kickoff` - optional. Eastern kickoff time, `"2026-09-20T13:00"`. Drives the 1 PM / 4 PM /
+  Night (SNF/MNF) splits; legs without it are left out of those rows.
+- `neutral` - optional. `true` for a neutral-site game (e.g. international); it counts as
+  neither home nor away.
 
 Those are the only keys a leg can have; anything else stops the build.
 
@@ -98,6 +111,18 @@ Per week, two optional extras:
   each person's picking habits (variety, repeats, go-to team, favorites, home), legs by
   division against an even 12.5%, and the teams nobody has backed yet. The team is the
   pick minus its trailing line, so keep `pick` as "Full Team Name -3.5".
+- Betting splits: hit rate getting vs. laying points, home vs. away, and by kickoff window
+  (1 PM, 4 PM, Night), charted against the 52.4% you need to break even at -110, with each
+  person's record in a table below.
+- Team board (landscape): all 32 teams, best cover rate first, with straight-up and ATS records,
+  ATS at home, on the road, as favorite and as underdog (tinted green at 55%+ and red at 45% or
+  less), average points beaten the spread by, over/under, and how often we backed or faded each.
+- League trends (landscape): favorites, home teams, overs and upsets; favorites by spread size
+  (0-3, 3.5-6.5, 7-9.5, 10+) won outright vs. covered; and situations such as road favorites,
+  prime-time underdogs, division-game underdogs and prime-time overs.
+- You vs. the board (landscape): our hit rate next to the league's on the same kind of bet, how
+  games finish (margins of 3 and 7), and teams we ignore that cover, back that don't, or fade
+  that do.
 - Then one page per week, newest first: every leg with its game, odds and result, the
   parlay price and payout, and a one-line verdict.
 

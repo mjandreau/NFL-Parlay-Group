@@ -8,10 +8,11 @@ import json
 import re
 from collections import Counter
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 HIT, MISS, PUSH = "hit", "miss", "push"
+NIGHT = "Night (SNF/MNF)"
 
 
 # ---------------------------------------------------------------- odds math
@@ -59,6 +60,29 @@ def split_pick(pick: str) -> tuple[str, float | None]:
     return head, (0.0 if up in ("PK", "PICK") else None if up == "ML" else float(last))
 
 
+SLOTS = ["Morning (intl)", "1 PM", "4 PM", NIGHT, "Thursday night", "Saturday", "Other"]
+SPREAD_BUCKETS = [(0, 3, "0-3"), (3.5, 6.5, "3.5-6.5"), (7, 9.5, "7-9.5"), (10, 99, "10+")]
+
+
+def kickoff_slot(kickoff: str | None) -> str | None:
+    """Eastern kickoff "2026-10-11T13:00" -> 1 PM, 4 PM, Night (SNF/MNF), Morning (intl), Thursday night..."""
+    if not kickoff:
+        return None
+    ko = datetime.fromisoformat(kickoff)
+    day = ko.strftime("%a")
+    if day == "Sun":
+        return "Morning (intl)" if ko.hour < 12 else "1 PM" if ko.hour < 16 else "4 PM" if ko.hour < 19 else NIGHT
+    return {"Mon": NIGHT, "Thu": "Thursday night", "Sat": "Saturday"}.get(day, "Other")
+
+
+def spread_bucket(points: float | None) -> str | None:
+    """Size of a spread regardless of side: 0-3, 3.5-6.5, 7-9.5, 10+."""
+    if points is None:
+        return None
+    a = abs(points)
+    return next(label for lo, hi, label in SPREAD_BUCKETS if a <= hi)
+
+
 def short_team(team: str) -> str:
     """Nickname only: "San Francisco 49ers" -> "49ers"."""
     return team.split()[-1]
@@ -74,6 +98,23 @@ class Leg:
     result: str | None  # hit | miss | push | None (pending)
     opponent: str = ""  # "at New York Jets" / "vs Seattle Seahawks"
     score: str | None = None  # final score of the game, None until it ends
+    kickoff: str | None = None  # Eastern time, "2026-10-11T13:00"
+    neutral: bool = False  # neutral-site game (e.g. international): neither home nor away
+
+    @property
+    def slot(self) -> str | None:
+        return kickoff_slot(self.kickoff)
+
+    @property
+    def size(self) -> str | None:
+        return spread_bucket(self.line)
+
+    @property
+    def points(self) -> str | None:
+        """Getting points (+), laying points (-), or pick'em."""
+        if self.line is None:
+            return None
+        return "+ points" if self.line > 0 else "- points" if self.line < 0 else "Pick'em"
 
     @property
     def decimal(self) -> float:
@@ -98,7 +139,15 @@ class Leg:
         return split_pick(self.pick)[1]
 
     @property
+    def venue(self) -> str | None:
+        if self.neutral:
+            return "Neutral site"
+        return {True: "Home", False: "Away"}.get(self.home)
+
+    @property
     def home(self) -> bool | None:
+        if self.neutral:
+            return None
         if self.opponent.startswith("vs "):
             return True
         if self.opponent.startswith("at "):
@@ -290,6 +339,30 @@ class Season:
                     go_to=go_to,
                     fav_share=sum(l.line < 0 for l in lined) / len(lined) if lined else None,
                     home_share=sum(l.home for l in sided) / len(sided) if sided else None)
+
+    def splits(self) -> list[dict]:
+        """Records by situation: points, venue, kickoff window.
+
+        One row per bucket that has legs, grouped and in a fixed order:
+        dict(group, label, legs, hits, misses, pushes, rate, by_person={name: (hits, misses, pushes)}).
+        """
+        groups = [("Points", "points", ["+ points", "- points", "Pick'em"]),
+                  ("Venue", "venue", ["Home", "Away", "Neutral site"]),
+                  ("Spread size", "size", [b[2] for b in SPREAD_BUCKETS]),
+                  ("Kickoff", "slot", SLOTS)]
+        out = []
+        for group, attr, order in groups:
+            for label in order:
+                ls = [l for l in self.all_legs if getattr(l, attr) == label]
+                if not ls:
+                    continue
+                rec = lambda xs: (sum(x.result == HIT for x in xs), sum(x.result == MISS for x in xs),
+                                  sum(x.result == PUSH for x in xs))
+                h, m, p = rec(ls)
+                out.append(dict(group=group, label=label, legs=len(ls), hits=h, misses=m, pushes=p,
+                                rate=h / (h + m) if h + m else None,
+                                by_person={pp: rec([l for l in ls if l.person == pp]) for pp in self.members}))
+        return out
 
     def division_table(self) -> list[dict]:
         n = len(self.all_legs)

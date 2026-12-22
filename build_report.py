@@ -13,17 +13,19 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_CENTER
-from reportlab.lib.pagesizes import letter
+from reportlab.lib.pagesizes import landscape, letter
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import inch
 from reportlab.pdfbase.pdfmetrics import stringWidth
-from reportlab.platypus import (Image, KeepTogether, PageBreak, Paragraph,
-                                SimpleDocTemplate, Spacer, Table, TableStyle)
+from reportlab.platypus import (BaseDocTemplate, Frame, Image, KeepTogether, NextPageTemplate,
+                                PageBreak, PageTemplate, Paragraph, Spacer, Table, TableStyle)
 
 from brolay_stats import HIT, MISS, PUSH, Season, fmt_american, short_team
+from league_stats import League, rate
 
 HERE = Path(__file__).parent
 DATA = HERE / "brolay_data.json"
+LEAGUE = HERE / "nfl_games.json"
 LOGO = HERE / "nfl_logo.png"
 NAME = "Pine Meadow Brolay"
 
@@ -43,6 +45,8 @@ PEND_BG = colors.HexColor("#ededea")
 HEAT_PUSH = colors.HexColor("#6b6a66")  # push tile in the season heatmap
 
 PAGE_W = letter[0] - 1.5 * inch  # usable width at 0.75in margins
+LAND = landscape(letter)
+PAGE_W_L = LAND[0] - 1.5 * inch  # usable width on landscape pages
 
 # ---------------------------------------------------------------- styles
 def style(name, **kw):
@@ -211,17 +215,17 @@ def chart_team_frequency(season: Season):
 
 
 # ---------------------------------------------------------------- sections
-def kpi_tiles(cells):
+def kpi_tiles(cells, width=PAGE_W):
     """A row of grey tiles: (label, value, sub, value color)."""
     n = len(cells)
     row = []
     for label, val, sub, col in cells:
         size = 22  # shrink long values (team names) until they fit on one line in the tile
-        while size > 12 and stringWidth(val, "Helvetica-Bold", size) > PAGE_W / n - 26:
+        while size > 12 and stringWidth(val, "Helvetica-Bold", size) > width / n - 26:
             size -= 1
         vs = ParagraphStyle("kv", parent=S["kpi_value"], textColor=col, fontSize=size, leading=26)
         row.append([[Paragraph(label, S["kpi_label"])], [Paragraph(val, vs)], [Paragraph(sub, S["kpi_sub"])]])
-    t = Table([[Table(c, colWidths=[PAGE_W / n - 12]) for c in row]], colWidths=[PAGE_W / n] * n)
+    t = Table([[Table(c, colWidths=[width / n - 12]) for c in row]], colWidths=[width / n] * n)
     t.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, -1), PANEL),
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
@@ -273,6 +277,77 @@ def division_table(season: Season):
                      "-" if diff is None else f"{100 * diff:+.0f} pts", record_str(r["hits"], r["misses"])])
     t = base_table(data, [1.4 * inch, 0.8 * inch, 0.8 * inch, 0.9 * inch, 0.9 * inch])
     t.setStyle(TableStyle([("ALIGN", (1, 0), (-1, -1), "CENTER")]))
+    return t
+
+
+BREAKEVEN_110 = 110 / 210  # hit rate needed to break even on -110 legs
+MIN_CHART_LEGS = 3  # settled legs a split needs before it gets a bar
+
+
+def _split_rec(h, m, p=0):
+    return f"{h}-{m}" + (f"-{p}" if p else "")
+
+
+def chart_splits(splits):
+    """Hit rate per bucket, grouped (Points / Venue / Kickoff), with the -110 break-even line."""
+    labels, rates, recs, ys, group_ys = [], [], [], [], []
+    y, prev = 0.0, None
+    for r in splits:
+        if r["hits"] + r["misses"] < MIN_CHART_LEGS:  # tiny samples stay in the table only
+            continue
+        if prev is not None and r["group"] != prev:
+            y += 0.6  # gap between groups
+        if r["group"] != prev:
+            group_ys.append((y, r["group"]))
+        prev = r["group"]
+        labels.append(r["label"]); rates.append(100 * r["rate"]); ys.append(y)
+        recs.append(_split_rec(r["hits"], r["misses"], r["pushes"]))
+        y += 1
+    fig, ax = plt.subplots(figsize=(7, 0.25 * y + 0.5))
+    ax.barh(ys, rates, height=0.62, color=PERSON_COLORS[0], edgecolor="white", linewidth=1.2)
+    for yy, rate, rec in zip(ys, rates, recs):
+        ax.text(rate + 1, yy, f"{rate:.0f}%  ({rec})", va="center", fontsize=8.5, color="#0b0b0b",
+                bbox=dict(facecolor="white", edgecolor="none", pad=1.0), zorder=3)
+    be = 100 * BREAKEVEN_110
+    ax.axvline(be, color="#52514e", linewidth=1, linestyle=(0, (3, 3)))
+    ax.text(be + 0.8, ys[-1] + 0.75, f"break-even {be:.1f}%", fontsize=7.5, color="#52514e", va="center")
+    ax.set_yticks(ys)
+    ax.set_yticklabels(labels, fontsize=9)
+    for gy, g in group_ys:
+        ax.text(-0.01, gy - 0.62, g.upper(), transform=ax.get_yaxis_transform(), ha="right",
+                fontsize=7, color="#8a8985", fontweight="bold")
+    ax.invert_yaxis()
+    ax.set_ylim(ys[-1] + 1.1, -1.0)
+    ax.set_xlim(0, 112)
+    ax.set_xticks([0, 25, 50, 75, 100])
+    ax.xaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:.0f}%"))
+    _style_axes(ax)
+    ax.grid(axis="y", visible=False)
+    ax.grid(axis="x", color="#e3e2dd", linewidth=0.8)
+    return _fig_to_image(fig)
+
+
+def splits_table(season: Season, splits):
+    """Rows = situation, columns = each member's record, then the group's record and hit rate."""
+    data = [["Situation"] + season.members + ["All", "Hit %"]]
+    cmds = [("ALIGN", (1, 0), (-1, -1), "CENTER"),
+            ("TOPPADDING", (0, 0), (-1, -1), 2.5), ("BOTTOMPADDING", (0, 0), (-1, -1), 2.5)]
+    prev = None
+    for r in splits:
+        if r["group"] != prev:
+            data.append([r["group"].upper()] + [""] * (len(season.members) + 2))
+            g = len(data) - 1
+            cmds += [("SPAN", (0, g), (-1, g)), ("FONTNAME", (0, g), (-1, g), "Helvetica-Bold"),
+                     ("FONTSIZE", (0, g), (-1, g), 7.5), ("TEXTCOLOR", (0, g), (-1, g), MUTED),
+                     ("ALIGN", (0, g), (-1, g), "LEFT"), ("TOPPADDING", (0, g), (-1, g), 6)]
+            prev = r["group"]
+        cells = [_split_rec(*r["by_person"][p]) if sum(r["by_person"][p]) else "-" for p in season.members]
+        data.append([Paragraph(r["label"], S["cell_b"])] + cells
+                    + [_split_rec(r["hits"], r["misses"], r["pushes"]), pct(r["rate"])])
+        cmds.append(("FONTNAME", (-2, len(data) - 1), (-1, len(data) - 1), "Helvetica-Bold"))
+    n = len(season.members)
+    t = base_table(data, [1.5 * inch] + [0.85 * inch] * n + [0.8 * inch, 0.7 * inch])
+    t.setStyle(TableStyle(cmds))
     return t
 
 
@@ -482,22 +557,225 @@ def title_block(season: Season):
     return t
 
 
+# ---------------------------------------------------------------- league (landscape)
+# diverging cover-rate tints: green good for the side backed, red bad, untinted around 50%
+TINT_STRONG_GOOD, TINT_GOOD = colors.HexColor("#b4dfb4"), colors.HexColor("#dff0df")
+TINT_BAD, TINT_STRONG_BAD = colors.HexColor("#f8dede"), colors.HexColor("#efb3b3")
+MIN_TINT_GAMES = 3
+
+
+def cover_tint(rec):
+    r = rate(rec)
+    if r is None or rec[0] + rec[1] < MIN_TINT_GAMES:
+        return None
+    if r >= 0.65:
+        return TINT_STRONG_GOOD
+    if r >= 0.55:
+        return TINT_GOOD
+    if r > 0.45:
+        return None
+    return TINT_BAD if r > 0.35 else TINT_STRONG_BAD
+
+
+def rec_s(rec) -> str:
+    return "-" if not any(rec) else _split_rec(*rec)
+
+
+def team_board_table(league: League, season: Season):
+    head = ["#", "Team", "Straight up", "ATS", "Cover %", "Home", "Away", "As fav", "As dog",
+            "vs line", "O/U", "We backed", "Faded"]
+    data, cmds = [head], [("ALIGN", (2, 0), (-1, -1), "CENTER"), ("FONTSIZE", (0, 1), (-1, -1), 8),
+                          ("FONTNAME", (1, 1), (1, -1), "Helvetica-Bold"),
+                          ("LEADING", (0, 1), (-1, -1), 8.8),  # 32 teams must fit one landscape page
+                          ("TOPPADDING", (0, 1), (-1, -1), 1.6), ("BOTTOMPADDING", (0, 1), (-1, -1), 1.6)]
+    for i, r in enumerate(league.with_picks(season), 1):
+        backed = f"{r['backed']}  ({rec_s(r['backed_rec'])})" if r["backed"] else "-"
+        data.append([str(i), short_team(r["team"]), rec_s(r["su"]), rec_s(r["ats"]),
+                     pct(r["cover_rate"]), rec_s(r["home"]), rec_s(r["away"]), rec_s(r["fav"]), rec_s(r["dog"]),
+                     "-" if r["vs_line"] is None else f"{round(r['vs_line'], 1) + 0.0:+.1f}", rec_s(r["ou"]), backed,
+                     str(r["faded"]) if r["faded"] else "-"])
+        row = len(data) - 1
+        for col, rec in ((3, r["ats"]), (4, r["ats"]), (5, r["home"]), (6, r["away"]), (7, r["fav"]), (8, r["dog"])):
+            t = cover_tint(rec)
+            if t is not None:
+                cmds.append(("BACKGROUND", (col, row), (col, row), t))
+        cmds.append(("FONTNAME", (4, row), (4, row), "Helvetica-Bold"))
+    widths = [0.3, 1.2, 0.8, 0.8, 0.65, 0.72, 0.72, 0.72, 0.72, 0.65, 0.65, 0.95, 0.5]
+    scale = (PAGE_W_L - 12) / (sum(widths) * inch)
+    t = base_table(data, [w * inch * scale for w in widths])
+    t.setStyle(TableStyle(cmds))
+    return t
+
+
+def chart_spread_size(buckets, width):
+    labels = [f"{b['bucket']} pts" for b in buckets]
+    su = [100 * (rate(b["fav_su"]) or 0) for b in buckets]
+    ats = [100 * (rate(b["fav_ats"]) or 0) for b in buckets]
+    x = range(len(buckets))
+    w = 0.36
+    fig, ax = plt.subplots(figsize=(5.4, 2.15))
+    b1 = ax.bar([i - w / 2 - 0.02 for i in x], su, w, color=PERSON_COLORS[1], label="Favorite won outright")
+    b2 = ax.bar([i + w / 2 + 0.02 for i in x], ats, w, color=PERSON_COLORS[0], label="Favorite covered")
+    for bars in (b1, b2):
+        for b in bars:
+            ax.text(b.get_x() + b.get_width() / 2, b.get_height() + 1.5, f"{b.get_height():.0f}%",
+                    ha="center", va="bottom", fontsize=8, color="#0b0b0b")
+    ax.axhline(50, color="#52514e", linewidth=1, linestyle=(0, (3, 3)))
+    ax.set_xticks(list(x))
+    ax.set_xticklabels(labels, fontsize=9)
+    ax.set_ylim(0, 105)
+    ax.set_yticks([0, 25, 50, 75, 100])
+    ax.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:.0f}%"))
+    ax.legend(frameon=False, fontsize=8.5, loc="upper center", ncol=2, bbox_to_anchor=(0.5, 1.17))
+    _style_axes(ax)
+    return _fig_to_image(fig, width=width)
+
+
+def spread_size_table(buckets):
+    data = [["Spread (pts)", "Games", "Fav won", "Fav covered", "Cover %", "Fav wins by"]]
+    for b in buckets:
+        data.append([b["bucket"], b["games"], rec_s(b["fav_su"]),
+                     rec_s(b["fav_ats"]), pct(rate(b["fav_ats"])),
+                     "-" if b["avg_margin"] is None else f"{b['avg_margin']:.1f} (line {b['avg_spread']:.1f})"])
+    t = base_table(data, [0.85 * inch, 0.55 * inch, 0.7 * inch, 0.85 * inch, 0.65 * inch, 1.2 * inch])
+    t.setStyle(TableStyle([("ALIGN", (1, 0), (-1, -1), "CENTER"), ("TOPPADDING", (0, 0), (-1, -1), 3),
+                           ("BOTTOMPADDING", (0, 0), (-1, -1), 3), ("FONTNAME", (0, 1), (0, -1), "Helvetica-Bold")]))
+    return t
+
+
+def grouped_table(rows, head, widths, group_key="group"):
+    """Rows with a group label get a small caps header row whenever the group changes."""
+    data, cmds, prev = [head], [("ALIGN", (1, 0), (-1, -1), "CENTER"),
+                                ("TOPPADDING", (0, 0), (-1, -1), 2), ("BOTTOMPADDING", (0, 0), (-1, -1), 2)], None
+    for group, cells in rows:
+        if group != prev:
+            data.append([group.upper()] + [""] * (len(head) - 1))
+            g = len(data) - 1
+            cmds += [("SPAN", (0, g), (-1, g)), ("FONTNAME", (0, g), (-1, g), "Helvetica-Bold"),
+                     ("FONTSIZE", (0, g), (-1, g), 7.5), ("TEXTCOLOR", (0, g), (-1, g), MUTED),
+                     ("ALIGN", (0, g), (-1, g), "LEFT"), ("TOPPADDING", (0, g), (-1, g), 5)]
+            prev = group
+        data.append(cells)
+    t = base_table(data, widths)
+    t.setStyle(TableStyle(cmds))
+    return t
+
+
+def situations_table(league: League):
+    rows = [(r["group"], [Paragraph(r["label"], S["cell_b"]), rec_s(r["rec"]), pct(r["rate"])])
+            for r in league.situations()]
+    return grouped_table(rows, ["Situation", "Record", "Rate"], [2.1 * inch, 1.0 * inch, 0.7 * inch])
+
+
+def us_vs_league_table(league: League, season: Season):
+    data = [["Kind of bet", "Our legs", "Hit %", "League ATS", "Cover %"]]
+    for r in league.us_vs_league(season):
+        data.append([Paragraph(r["label"], S["cell_b"]), rec_s(r["us"]), pct(r["us_rate"]),
+                     rec_s(r["league"]), pct(r["league_rate"])])
+    t = base_table(data, [1.75 * inch, 0.75 * inch, 0.6 * inch, 0.95 * inch, 0.7 * inch])
+    t.setStyle(TableStyle([("ALIGN", (1, 0), (-1, -1), "CENTER"),
+                           ("FONTNAME", (2, 1), (2, -1), "Helvetica-Bold")]))
+    return t
+
+
+def team_callouts(league: League, season: Season):
+    rows = league.with_picks(season)
+    line = lambda r, extra: (f"<b>{short_team(r['team'])}</b>: {rec_s(r['ats'])} ATS ({pct(r['cover_rate'])}), {extra}")
+    blocks = [
+        ("Covering teams we've ignored",
+         [line(r, f"backed {r['backed']}x") for r in rows
+          if (r["cover_rate"] or 0) >= 0.60 and r["backed"] <= 1]),
+        ("Teams we keep backing that don't cover",
+         [line(r, f"we're {rec_s(r['backed_rec'])} on them") for r in sorted(rows, key=lambda r: r["cover_rate"] or 0)
+          if r["backed"] >= 2 and (r["cover_rate"] or 0) < 0.45]),
+        ("Teams we keep fading that cover",
+         [line(r, f"picked against {r['faded']}x") for r in rows
+          if r["faded"] >= 3 and (r["cover_rate"] or 0) >= 0.55]),
+    ]
+    out = []
+    for title, items in blocks:
+        out += [Paragraph(title, S["h2"]), Spacer(1, 2)]
+        out += [P(i, "cell") for i in items] or [P("None right now.", "muted")]
+        out.append(Spacer(1, 10))
+    return out
+
+
+def two_columns(left, right, left_w):
+    t = Table([[left, right]], colWidths=[left_w, PAGE_W_L - left_w])
+    t.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0),
+                           ("RIGHTPADDING", (0, 0), (0, 0), 18), ("RIGHTPADDING", (1, 0), (1, 0), 0),
+                           ("TOPPADDING", (0, 0), (-1, -1), 0), ("BOTTOMPADDING", (0, 0), (-1, -1), 0)]))
+    return t
+
+
+def league_section(league: League, season: Season) -> list:
+    if not league.games:
+        return []
+    last = max(g.week for g in league.games)
+    h = league.headline()
+    margins = {label: (n, tot) for label, n, tot in league.key_margins()}
+    story = [NextPageTemplate("landscape"), PageBreak(),
+             Paragraph("Team board: against the spread", S["h1"]), Spacer(1, 2),
+             P(f"All {h['games']} games through Week {last} on DraftKings closing lines (via ESPN), best cover rate "
+               "first. <font color='#2f7d32'><b>Green</b></font> covers 55%+ in that spot, "
+               "<font color='#c93a39'><b>red</b></font> 45% or less; under 3 games stays plain. "
+               "vs line: average points a team beat the spread by.", "small"),
+             Spacer(1, 6), team_board_table(league, season)]
+
+    # ---- league trends
+    buckets = league.spread_buckets()
+    left_w = 5.2 * inch
+    left = [Paragraph("By spread size", S["h2"]), Spacer(1, 2),
+            chart_spread_size(buckets, left_w - 24), Spacer(1, 4), spread_size_table(buckets),
+            P("Dashed line: 50%. Favorites usually win; whether they cover is close to a coin flip.", "small")]
+    right = [Paragraph("Situations", S["h2"]), Spacer(1, 4), situations_table(league),
+             P("Records against the spread for the side named; Totals are over-under.", "small")]
+    story += [PageBreak(), Paragraph("League trends", S["h1"]), Spacer(1, 6),
+              kpi_tiles([
+                  ("FAVORITES COVER", pct(rate(h["fav_ats"])), rec_s(h["fav_ats"]), INK),
+                  ("HOME TEAMS COVER", pct(rate(h["home_ats"])), rec_s(h["home_ats"]), INK),
+                  ("OVERS HIT", pct(rate(h["overs"])), rec_s(h["overs"]), INK),
+                  ("UPSETS", pct(h["upsets"] / h["fav_games"]), f"dog won outright {h['upsets']} of {h['fav_games']}", INK),
+                  ("DECIDED BY 3 OR FEWER", pct(margins["3 or fewer"][0] / margins["3 or fewer"][1]),
+                   f"{margins['Exactly 3'][0]} by exactly 3", INK),
+              ], width=PAGE_W_L), Spacer(1, 10),
+              two_columns(left, right, left_w)]
+
+    # ---- us against the league
+    finish = ", ".join(f"{label.lower()} {pct(n / tot)}" for label, (n, tot) in margins.items())
+    left = [Paragraph("Our picks vs. the league", S["h2"]), Spacer(1, 4), us_vs_league_table(league, season),
+            P("Our legs use the line we took; the league uses closing lines. At -110 we need 52.4% to "
+              "break even.", "small"), Spacer(1, 14),
+            Paragraph("How games finish", S["h2"]), Spacer(1, 2),
+            P(f"Margins this season: {finish}. Half-points around 3 and 7 matter most.", "cell")]
+    story += [PageBreak(), Paragraph("You vs. the board", S["h1"]), Spacer(1, 2),
+              P("Where our picks line up with what's actually covering, and the teams we're misreading.", "tag"),
+              Spacer(1, 12), two_columns(left, team_callouts(league, season), 5.0 * inch)]
+    return story
+
+
 # ---------------------------------------------------------------- document
 def on_page(canvas, doc):
     canvas.saveState()
     canvas.setFont("Helvetica", 8)
     canvas.setFillColor(MUTED)
     canvas.drawString(0.75 * inch, 0.5 * inch, f"{NAME} {doc.season_year}")
-    canvas.drawRightString(letter[0] - 0.75 * inch, 0.5 * inch, f"Page {doc.page}")
+    canvas.drawRightString(canvas._pagesize[0] - 0.75 * inch, 0.5 * inch, f"Page {doc.page}")
     canvas.restoreState()
 
 
 def build(data_path: Path = DATA, out_path: Path | None = None) -> Path:
     season = Season.load(data_path)
     out_path = out_path or HERE / f"Brolay_{season.year}.pdf"
-    doc = SimpleDocTemplate(str(out_path), pagesize=letter, leftMargin=0.75 * inch,
-                            rightMargin=0.75 * inch, topMargin=0.75 * inch, bottomMargin=0.8 * inch,
-                            title=f"{NAME} {season.year}", author=f"The {NAME} Group")
+    doc = BaseDocTemplate(str(out_path), pagesize=letter, title=f"{NAME} {season.year}",
+                          author=f"The {NAME} Group")
+
+    def template(tid, size):
+        # same geometry as SimpleDocTemplate: 0.75in margins, 0.8in bottom, 6pt frame padding
+        frame = Frame(0.75 * inch, 0.8 * inch, size[0] - 1.5 * inch, size[1] - 1.55 * inch, id=tid)
+        return PageTemplate(id=tid, frames=[frame], onPage=on_page, pagesize=size)
+
+    doc.addPageTemplates([template("portrait", letter), template("landscape", LAND)])
     doc.season_year = season.year
     names = " · ".join(season.members)
     story = []
@@ -567,12 +845,31 @@ def build(data_path: Path = DATA, out_path: Path | None = None) -> Path:
             story += [Paragraph("Fresh teams", S["h2"]), Spacer(1, 4),
                       P("Nobody has backed these yet: " + ", ".join(d["never_backed"]) + ".")]
 
+    # ---- betting splits: points, venue, kickoff window
+    splits = season.splits()
+    if any(r["rate"] is not None for r in splits):
+        story += [PageBreak(), Paragraph("Betting splits", S["h1"]), Spacer(1, 4),
+                  P("How we do by the kind of bet: getting or laying points, home or away, and when the game "
+                    f"kicks off. At -110 you need to hit {100 * BREAKEVEN_110:.1f}% just to break even.", "tag"),
+                  Spacer(1, 10), chart_splits(splits),
+                  P("Group hit rate on settled legs, record in brackets. Dashed line: -110 break-even. "
+                    f"Splits with fewer than {MIN_CHART_LEGS} settled legs are in the table only.", "small"),
+                  Spacer(1, 14), splits_table(season, splits),
+                  P("+ points: the team was the underdog on the spread. - points: the favorite. "
+                    "Kickoff times are Eastern; Night covers Sunday and Monday night games. "
+                    "Neutral site: an international or neutral-venue game.", "small")]
+
+    # ---- the league: every team against the spread (landscape)
+    if LEAGUE.exists():
+        story += league_section(League.load(LEAGUE), season)
+        story.append(NextPageTemplate("portrait"))
+
     # ---- one page per week, newest first
     for w in reversed(season.weeks):
         story.append(PageBreak())
         story += week_page(w, season)
 
-    doc.build(story, onFirstPage=on_page, onLaterPages=on_page)
+    doc.build(story)
     return out_path
 
 
