@@ -91,6 +91,44 @@ def test_team_table_dispersion_and_habits():
     assert divs["NFC East"] == 3 and divs["NFC North"] == 3 and divs["AFC West"] == 0
 
 
+def kleg(person, pick, result, kickoff, opponent="vs X", neutral=False):
+    return Leg(person, pick, "spread", -110, result, opponent, None, kickoff, neutral)
+
+
+def test_slots_points_and_venue():
+    assert kleg("A", "Bills -3", HIT, "2026-09-13T13:00").slot == "1 PM"
+    assert kleg("A", "Bills -3", HIT, "2026-09-13T16:25").slot == "4 PM"
+    assert kleg("A", "Bills -3", HIT, "2026-09-13T20:20").slot == "Night (SNF/MNF)"
+    assert kleg("A", "Bills -3", HIT, "2026-09-14T20:15").slot == "Night (SNF/MNF)"  # Monday
+    assert kleg("A", "Bills -3", HIT, "2026-10-04T09:30").slot == "Morning (intl)"
+    assert kleg("A", "Bills -3", HIT, "2026-09-10T20:20").slot == "Thursday night"
+    assert kleg("A", "Bills -3", HIT, None).slot is None
+    assert kleg("A", "Bills +3", HIT, None).points == "+ points"
+    assert kleg("A", "Bills -3", HIT, None).points == "- points"
+    assert kleg("A", "Bills ML", HIT, None).points is None
+    assert kleg("A", "Bills -3", HIT, None, "at Y").venue == "Away"
+    n = kleg("A", "Bills -3", HIT, None, "vs Y", neutral=True)
+    assert n.venue == "Neutral site" and n.home is None
+
+
+def test_splits():
+    w1 = Week(1, date(2026, 9, 13), [kleg("A", "Bills +3", HIT, "2026-09-13T13:00"),
+                                     kleg("B", "Jets -3", MISS, "2026-09-13T16:05", "at Z")], 40)
+    w2 = Week(2, date(2026, 9, 20), [kleg("A", "Bills +1", MISS, "2026-09-20T13:00", "at Z"),
+                                     kleg("B", "Jets -2", PUSH, "2026-09-21T20:15")], 40)
+    rows = {(r["group"], r["label"]): r for r in Season(2026, 10, ["A", "B"], [w1, w2]).splits()}
+    assert [k for k in rows] == [("Points", "+ points"), ("Points", "- points"), ("Venue", "Home"),
+                                 ("Venue", "Away"), ("Spread size", "0-3"),
+                                 ("Kickoff", "1 PM"), ("Kickoff", "4 PM"),
+                                 ("Kickoff", "Night (SNF/MNF)")]
+    plus = rows[("Points", "+ points")]
+    assert (plus["hits"], plus["misses"], plus["rate"]) == (1, 1, 0.5)
+    assert plus["by_person"] == {"A": (1, 1, 0), "B": (0, 0, 0)}
+    minus = rows[("Points", "- points")]
+    assert (minus["misses"], minus["pushes"], minus["rate"]) == (1, 1, 0.0)
+    assert rows[("Kickoff", "Night (SNF/MNF)")]["rate"] is None  # only a push: no settled legs
+
+
 def test_streaks():
     legs = [leg("A", -110, HIT), leg("A", -110, HIT), leg("A", -110, MISS), leg("A", -110, HIT)]
     assert current_streak(legs) == "W1"
