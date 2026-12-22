@@ -1,0 +1,4 @@
+# never line-ending-convert generated or binary files
+*.pdf binary
+*.png binary
+*.xlsx binary
