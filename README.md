@@ -1,53 +1,38 @@
 # Pine Meadow Brolay Tracker
 
-Weekly NFL parlay report for Matt, Dan, Dad and Nick. $10 each, one leg each, every Sunday.
+Weekly NFL parlay report for Matt, Dan, Dad and Nick: $10 each, one leg each, every Sunday.
 
-The season lives in one JSON file. One script turns it into `Brolay_<season>.pdf`:
-the group's record and bankroll, a leaderboard, who beats their odds, weekly awards,
-and a page for every week.
+The season lives in one JSON file. A script turns it into a PDF with the group's record,
+bankroll, leaderboard, awards, betting trends and a page for every week.
 
-Latest report: https://mjandreau.github.io/NFL-Parlay-Group/
+**Latest report:** https://mjandreau.github.io/NFL-Parlay-Group/
 
 ## Setup
 
-Python 3 (run here on 3.12 and 3.13).
+Python 3.12 or 3.13.
 
 ```
-pip install reportlab matplotlib pytest
+pip install reportlab matplotlib pytest tzdata
 ```
+
+`tzdata` is only needed on Windows. For the logo on page 1, put `nfl_logo.png` next to the
+scripts. It isn't in the repo, and without it the title prints on its own.
 
 ## Weekly routine
 
-1. Sunday morning: add the week to `brolay_data.json` with `"result": null` and
+1. **Before kickoff:** add the week to `brolay_data.json`, with `"result": null` and
    `"score": null` on every leg.
-2. After the games: set each leg's result to `"hit"`, `"miss"` or `"push"` and fill in
-   the score.
-3. Run `python fetch_league.py` to pull every finished game and its closing line into
-   `nfl_games.json` (league pages; needs internet, takes a minute or two).
-4. Run `python build_report.py`. The PDF is rewritten in place.
-5. Commit the PDF and push to `main`. The site updates a minute or two later.
+2. **After the games:** fill in each leg's `result` and `score`.
+3. **Update league results** (needs internet, takes a minute or two): `python fetch_league.py`
+4. **Build the PDF** (close it first if it's open): `python build_report.py`
+5. **Publish:** commit the PDF and both JSON files, then push to `main`. The site updates
+   a minute or two later.
 
-Or just paste the picks and results to Claude in this folder and it does steps 1-3.
-
-## Files
-
-- `brolay_data.json` - the season. One entry per week, four legs per week.
-- `brolay_stats.py` - odds math and stats (pure Python, tested).
-- `build_report.py` - builds `Brolay_<season>.pdf` from the JSON.
-- `fetch_league.py` - downloads every final regular-season game (scores, kickoff, venue) and the
-  DraftKings closing spread and total from ESPN's public APIs into `nfl_games.json`.
-- `nfl_games.json` - the whole league's results, for the landscape league pages. Optional:
-  without it the report skips those pages.
-- `league_stats.py` - against-the-spread math over `nfl_games.json` (pure Python, tested in
-  `test_league_stats.py`).
-- `Brolay_<season>.pdf` - the latest report, committed so it can be shared straight from the repo.
-- `nfl_logo.png` - logo shown at the top of the report. Not in the repo (gitignored);
-  drop your own copy next to the script, or the title prints without it.
-- `test_brolay_stats.py` - `python -m pytest -q`
-- `.github/workflows/pages.yml` - publishes the newest `Brolay_*.pdf` to GitHub Pages
-  whenever one is pushed to `main`. It serves the committed PDF; it does not rebuild it.
+Or paste the picks and results to Claude in this folder and have it do steps 1-4.
 
 ## Data format
+
+`brolay_data.json` has one entry per week and one leg per person:
 
 ```json
 {
@@ -75,66 +60,64 @@ Or just paste the picks and results to Claude in this folder and it does steps 1
 }
 ```
 
-Per leg:
+**Leg fields.** Any other key stops the build.
 
-- `person` - must match a name in `members`, or the leg won't show up on the leaderboard.
-- `pick` - the bet as it reads on the slip.
-- `type` - a label for the report (`"spread"`, `"moneyline"`, ...). Not used in the math.
-- `odds` - American odds as a whole number: `-110`, `150`.
-- `result` - `"hit"`, `"miss"`, `"push"`, or `null` while the game is open.
-- `opponent` - optional. `"at New York Jets"` or `"vs Seattle Seahawks"`.
-- `score` - optional. Final score, or `null` until the game ends.
-- `kickoff` - optional. Eastern kickoff time, `"2026-09-20T13:00"`. Drives the 1 PM / 4 PM /
-  Night (SNF/MNF) splits; legs without it are left out of those rows.
-- `neutral` - optional. `true` for a neutral-site game (e.g. international); it counts as
-  neither home nor away.
+| Field | Required | Value |
+|---|---|---|
+| `person` | yes | Must match a name in `members`, or the leg is left off the leaderboard. |
+| `pick` | yes | Full team name, then the line: `"Green Bay Packers -3.5"` or `"Green Bay Packers ML"`. Team stats depend on this format. |
+| `type` | yes | Label such as `"spread"` or `"moneyline"`. Not used in the math. |
+| `odds` | yes | American odds as a whole number: `-110`, `150`. |
+| `result` | yes | `"hit"`, `"miss"`, `"push"`, or `null` while the game is open. |
+| `opponent` | no | `"at New York Jets"` or `"vs Seattle Seahawks"`. Sets home or away. |
+| `score` | no | Final score, or `null` until the game ends. |
+| `kickoff` | no | Eastern time, `"2026-09-20T13:00"`. Legs without it are left out of the kickoff splits. |
+| `neutral` | no | `true` for a neutral-site game, which counts as neither home nor away. |
 
-Those are the only keys a leg can have; anything else stops the build.
+**Optional week fields**
 
-Per week, two optional extras:
+- `stake`: total wagered that week, if it isn't the usual $40.
+- `note`: small print at the bottom of that week's page.
 
-- `stake` - total wagered that week, if it isn't the usual $10 x 4.
-- `note` - a line of small print at the bottom of that week's page.
+## Scoring rules
+
+- **Price:** the product of each leg's decimal odds. Payout is the week's stake times that price.
+- **Push:** the leg drops out and the rest still pay. If every leg pushes, the week is void
+  and the stake comes back.
+- **Loss:** the week is lost as soon as any leg misses, even with other legs still open.
+- **Open week:** "Pays" assumes every open leg hits.
+- **Leaderboard:** ranked by hit rate, then total hits. Pushes and open legs don't count
+  toward hit rate or streaks.
+- **Net and bankroll:** settled weeks only.
+- **MVP:** the longest-odds leg that hit.
+- **Blown Layup:** the safest-odds leg that missed.
+- **Sole anchor:** the only miss in a losing week.
 
 ## What's in the report
 
-- Page 1: parlay record, wagered, paid out and net, the season leaderboard, and a
-  bankroll chart of cumulative net after each settled week.
-- Page 2: each person's actual hit rate against what their odds implied, a risk
-  ranking by average odds taken, and the awards tally.
-- Page 3: the season grid. One row per regular-season week (1-18), one column per
-  person with their pick shaded green (hit), red (miss) or grey (push), and the
-  parlay's W/L. Skipped weeks read "No parlay"; future weeks are blank. Season
-  records along the bottom.
-- Who we bet on: teams backed out of 32, the most-backed team, how much of the action
-  the top 5 teams take, and a bar per team split by who backed it (with record). Then
-  each person's picking habits (variety, repeats, go-to team, favorites, home), legs by
-  division against an even 12.5%, and the teams nobody has backed yet. The team is the
-  pick minus its trailing line, so keep `pick` as "Full Team Name -3.5".
-- Betting splits: hit rate getting vs. laying points, home vs. away, and by kickoff window
-  (1 PM, 4 PM, Night), charted against the 52.4% you need to break even at -110, with each
-  person's record in a table below.
-- Team board (landscape): all 32 teams, best cover rate first, with straight-up and ATS records,
-  ATS at home, on the road, as favorite and as underdog (tinted green at 55%+ and red at 45% or
-  less), average points beaten the spread by, over/under, and how often we backed or faded each.
-- League trends (landscape): favorites, home teams, overs and upsets; favorites by spread size
-  (0-3, 3.5-6.5, 7-9.5, 10+) won outright vs. covered; and situations such as road favorites,
-  prime-time underdogs, division-game underdogs and prime-time overs.
-- You vs. the board (landscape): our hit rate next to the league's on the same kind of bet, how
-  games finish (margins of 3 and 7), and teams we ignore that cover, back that don't, or fade
-  that do.
-- Then one page per week, newest first: every leg with its game, odds and result, the
-  parlay price and payout, and a one-line verdict.
+| Section | Shows |
+|---|---|
+| Summary | Parlay record, money in and out, leaderboard, bankroll chart |
+| Who picks well | Actual hit rate vs. what the odds implied, risk ranking, awards |
+| Season picks | Every pick on one grid, colored by result |
+| Who we bet on | Most-backed teams, each person's habits, divisions, teams nobody has backed |
+| Betting splits | Hit rate by points, venue, spread size and kickoff window, vs. the 52.4% break-even at -110 |
+| Team board* | All 32 teams' records against the spread, and how often we backed or faded each |
+| League trends* | How favorites, home teams, overs and other situations have done |
+| You vs. the board* | Our hit rate next to the league's on the same kinds of bet |
+| Weekly pages | Each week's legs, price, payout and verdict, newest first |
 
-## Rules baked into the math
+\* Landscape pages built from `nfl_games.json`. Without that file the report skips them.
 
-- Parlay price = product of each leg's decimal odds. Payout = $40 x that price.
-- A push drops that leg from the parlay; the rest still pay. If every leg pushes, the
-  week is void and the stake comes back.
-- A week is lost the moment any leg misses, even if other legs are still open.
-- While a week is open, "Pays" assumes every open leg hits.
-- MVP = longest-odds leg that hit. Blown Layup = safest-odds leg that missed.
-- Sole anchor = the only miss in a losing week.
-- Leaderboard ranks by hit rate on settled legs, ties broken by total hits. Pushes and
-  open legs don't count toward hit rate or streaks.
-- Net and the bankroll chart count settled weeks only.
+## Files
+
+| File | Purpose |
+|---|---|
+| `brolay_data.json` | The season's picks and results |
+| `nfl_games.json` | League scores and closing lines, written by `fetch_league.py` |
+| `build_report.py` | Builds `Brolay_<season>.pdf` |
+| `fetch_league.py` | Downloads finished regular-season games and DraftKings closing lines from ESPN |
+| `brolay_stats.py` | Odds math and season stats |
+| `league_stats.py` | Against-the-spread math for the league pages |
+| `test_*.py` | Tests. Run with `python -m pytest -q` |
+| `.github/workflows/pages.yml` | Publishes the newest committed PDF to GitHub Pages. It doesn't rebuild it. |
