@@ -88,7 +88,16 @@ Per week, two optional extras:
 - Page 1: parlay record, wagered, paid out and net, the season leaderboard, and a
   bankroll chart of cumulative net after each settled week.
 - Page 2: each person's actual hit rate against what their odds implied, a risk
-  ranking by average odds taken, and the awards tally with a week-by-week log.
+  ranking by average odds taken, and the awards tally.
+- Page 3: the season grid. One row per regular-season week (1-18), one column per
+  person with their pick shaded green (hit), red (miss) or grey (push), and the
+  parlay's W/L. Skipped weeks read "No parlay"; future weeks are blank. Season
+  records along the bottom.
+- Who we bet on: teams backed out of 32, the most-backed team, how much of the action
+  the top 5 teams take, and a bar per team split by who backed it (with record). Then
+  each person's picking habits (variety, repeats, go-to team, favorites, home), legs by
+  division against an even 12.5%, and the teams nobody has backed yet. The team is the
+  pick minus its trailing line, so keep `pick` as "Full Team Name -3.5".
 - Then one page per week, newest first: every leg with its game, odds and result, the
   parlay price and payout, and a one-line verdict.
 
